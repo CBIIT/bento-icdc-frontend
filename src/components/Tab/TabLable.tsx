@@ -39,7 +39,9 @@ const TabLabel: React.FC<TabLabelProps> = ({
       </>
     )}
     <span>
-      {title.includes('ICDC') ? title : startCase(title.toLowerCase())}
+      {title.includes('ICDC')
+        ? title
+        : startCase(title.toLowerCase()).replace(/\bV (\d+)\b/g, 'V$1')}
     </span>
   </Wrapper>
 );

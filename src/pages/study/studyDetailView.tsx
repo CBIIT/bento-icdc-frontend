@@ -24,6 +24,8 @@ import StudyFiles from './views/StudyFiles';
 import SupportingData from './views/supporting-data/SupportingDataView';
 import ClinicalData from './views/clinical-data/ClinicalDataController';
 import { HumanRelevancePanel } from './views/human-relevance';
+import HumanRelevanceV2 from './views/human-relevance-v2/HumanRelevanceV2';
+import { isHumanRelevanceV2Available } from './views/human-relevance-v2/availability';
 
 import { studyDisposition } from './utils';
 import compact from './utils/compact';
@@ -85,6 +87,7 @@ export const TAB_LABELS = {
   CLINICAL_DATA: 'CLINICAL DATA',
   SUPPORTING_DATA: 'SUPPORTING DATA',
   HUMAN_RELEVANCE: 'HUMAN RELEVANCE',
+  HUMAN_RELEVANCE_V2: 'HUMAN RELEVANCE V2',
 } as const;
 
 type ClinicalCountKey = Exclude<keyof ClinicalDataNodeCounts, '__typename'>;
@@ -627,6 +630,15 @@ const StudyDetailView: React.FC<StudyDetailViewProps> = ({ data, initTab }) => {
     CRDCLinks: formattedLinks.CRDCLinks,
   };
   const hasSupportingData = findStudy.length > 0;
+  const showHumanRelevanceV2 = isHumanRelevanceV2Available(
+    window.location.hostname,
+    [
+      ...diagnoses,
+      ...parseRelevantHumanCancer(
+        humanRelevanceCardData?.relevant_human_cancer
+      ),
+    ]
+  );
 
   const processedTabs = useMemo(() => {
     let items = hasSupportingData
@@ -639,8 +651,16 @@ const StudyDetailView: React.FC<StudyDetailViewProps> = ({ data, initTab }) => {
     if (!humanRelevanceCardData) {
       items = items.filter(i => i.label !== TAB_LABELS.HUMAN_RELEVANCE);
     }
+    if (!showHumanRelevanceV2) {
+      items = items.filter(i => i.label !== TAB_LABELS.HUMAN_RELEVANCE_V2);
+    }
     return items;
-  }, [hasSupportingData, hasClinicalData, humanRelevanceCardData]);
+  }, [
+    hasSupportingData,
+    hasClinicalData,
+    humanRelevanceCardData,
+    showHumanRelevanceV2,
+  ]);
 
   const selectedTabIndex = processedTabs.findIndex(
     processedTab => processedTab.value === selectedTab
@@ -950,6 +970,28 @@ const StudyDetailView: React.FC<StudyDetailViewProps> = ({ data, initTab }) => {
                       <SupportingData data={currentStudy} />
                     </StudySectionErrorBoundary>
                   )}
+                </TabPanel>
+              );
+
+            case TAB_LABELS.HUMAN_RELEVANCE_V2:
+              return (
+                <TabPanel
+                  key={`tab-${processedTab.label}`}
+                  style={{ minWidth: PANEL_MIN_WIDTH, marginBottom: '50px' }}
+                  innerDivStyle={{ flex: 1 }}
+                  value={currentTab}
+                  index={index}
+                >
+                  <StudySectionErrorBoundary
+                    key={`${studyCode}:Human Relevance V2`}
+                    studyCode={studyCode ?? undefined}
+                    section="Human Relevance V2"
+                  >
+                    <HumanRelevanceV2
+                      data={humanRelevanceCardData}
+                      artwork={HUMAN_REL_IMAGES.bone}
+                    />
+                  </StudySectionErrorBoundary>
                 </TabPanel>
               );
 
