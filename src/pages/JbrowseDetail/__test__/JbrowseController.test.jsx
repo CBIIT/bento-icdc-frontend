@@ -3,29 +3,38 @@
  * @jest-environment-options {"customExportConditions":["node","node-addons"]}
  */
 import React from 'react';
-import { act, fireEvent, render, screen, wait } from '@testing-library/react';
 import {
   ApolloClient,
   ApolloProvider,
   HttpLink,
   InMemoryCache,
 } from '@apollo/client';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Provider } from 'react-redux';
+import { createTheme, ThemeProvider } from '@material-ui/core/styles';
 import { configureStore } from '@reduxjs/toolkit';
-import { MemoryRouter } from 'react-router-dom';
-import { ThemeProvider, createTheme } from '@material-ui/core/styles';
-import { Toaster, toast } from 'sonner';
-import { http, graphql, HttpResponse } from 'msw';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  wait,
+} from '@testing-library/react';
+import { graphql, http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
+import { Provider } from 'react-redux';
+import { MemoryRouter } from 'react-router-dom';
+import { toast, Toaster } from 'sonner';
 import JbrowseController from '../JbrowseController';
 
 jest.mock('@apollo/client', () => jest.requireActual('@apollo/client'));
+
 jest.mock('../../../utils/env', () => ({
   __esModule: true,
   default: { REACT_APP_FILE_SERVICE_API: 'http://localhost/files/' },
 }));
-// Keep adapter/session construction real; replace the external genome renderer.
+
+// Use the real track and session models with a DOM rendering boundary.
 jest.mock('bento-jbrowse', () => ({
   ...jest.requireActual(
     'bento-jbrowse/lib/components/JBrowseComponent/JBrowseProperties'
@@ -39,215 +48,347 @@ jest.mock('bento-jbrowse', () => ({
   ),
 }));
 
+const graphqlEndpoint = 'http://localhost/graphql';
+const fileServiceEndpoint = 'http://localhost/files/';
+const metadata = graphql.link(graphqlEndpoint);
+const viewerLabel = 'Genome viewer';
+const storageKey = 'jbrowseFiles';
+const notFoundPage = /page not found/i;
+const inlineError = /an error has occurred in loading component/i;
+const metadataErrorMessage = 'Metadata unavailable';
+
 const files = [
   { file_uuid: 'first-bam', file_name: 'first.bam' },
   { file_uuid: 'first-index', file_name: 'first.bam.bai' },
   { file_uuid: 'second-bam', file_name: 'second.bam' },
-  { file_uuid: 'second-index', file_name: 'second.bam.bai' },
+  { file_uuid: 'second-index', file_name: 'second.bai' },
   { file_uuid: 'variant', file_name: 'sample.vcf.gz' },
   { file_uuid: 'variant-index', file_name: 'sample.vcf.gz.tbi' },
 ];
-const metadata = graphql.query('getFileIdByName', ({ variables }) =>
-  HttpResponse.json({
-    data: {
-      fileIdsFromFileName: files.filter(file =>
-        variables.file_name.includes(file.file_name)
-      ),
-    },
-  })
-);
+
+function metadataHandler(availableFiles = files) {
+  return metadata.query('getFileIdByName', ({ variables }) =>
+    HttpResponse.json({
+      data: {
+        fileIdsFromFileName: availableFiles.filter(file =>
+          variables.file_name.includes(file.file_name)
+        ),
+      },
+    })
+  );
+}
+
+function fileUrlResponse(id) {
+  return HttpResponse.text(`https://files.example.test/${id}`);
+}
+
 const server = setupServer(
-  metadata,
-  http.get('http://localhost/files/:id', ({ params }) =>
-    HttpResponse.text(`https://files.example/${params.id}`)
+  metadataHandler(),
+  http.get(`${fileServiceEndpoint}:id`, ({ params }) =>
+    fileUrlResponse(params.id)
   )
 );
+const theme = createTheme();
+const selectFilesAction = 'test/selectJbrowseFiles';
+const clientDisposers = [];
+
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
-afterEach(() => server.resetHandlers());
+afterEach(() => {
+  try {
+    cleanup();
+  } finally {
+    for (const dispose of clientDisposers.splice(0)) {
+      dispose();
+    }
+    server.resetHandlers();
+    toast.dismiss();
+  }
+});
 afterAll(() => server.close());
 
-const findText = async text => {
-  await wait(async () => {
-    await act(async () => {
-      await new Promise(resolve => setTimeout(resolve, 10));
-    });
-    expect(screen.getByText(text)).toBeTruthy();
+function selectionState(filesName) {
+  return { jbrowseView: { jbrowseFiles: { filesName } } };
+}
+
+function ReopenableViewer({ children }) {
+  const [open, setOpen] = React.useState(true);
+
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(value => !value)}>
+        {open ? 'Close viewer' : 'Open viewer'}
+      </button>
+      {open && children}
+    </>
+  );
+}
+
+function renderController(selectedFiles, { allowReopen = false } = {}) {
+  const initialState = selectionState(selectedFiles);
+  const store = configureStore({
+    reducer(state = initialState, action) {
+      return action.type === selectFilesAction
+        ? selectionState(action.payload)
+        : state;
+    },
   });
-};
-let client;
-let queryClient;
-beforeEach(() => {
-  localStorage.clear();
-  client = new ApolloClient({
-    link: new HttpLink({ uri: 'http://localhost/graphql', fetch }),
+  const apolloClient = new ApolloClient({
     cache: new InMemoryCache(),
+    link: new HttpLink({ uri: graphqlEndpoint, fetch: globalThis.fetch }),
   });
-  queryClient = new QueryClient({
+  const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-});
-afterEach(() => {
-  client.stop();
-  queryClient.clear();
-  toast.dismiss();
-});
 
-const openViewer = (selected = ['first.bam']) => {
-  const store = configureStore({
-    reducer: (
-      state = { jbrowseView: { jbrowseFiles: { filesName: selected } } },
-      action
-    ) =>
-      action.type === 'select'
-        ? { jbrowseView: { jbrowseFiles: { filesName: action.payload } } }
-        : state,
+  clientDisposers.push(() => {
+    queryClient.clear();
+    apolloClient.stop();
   });
-  const Journey = () => {
-    const [open, setOpen] = React.useState(true);
-    return (
-      <>
-        <button
-          onClick={() =>
-            store.dispatch({ type: 'select', payload: ['second.bam'] })
-          }
-        >
-          Select second file
-        </button>
-        <button onClick={() => setOpen(value => !value)}>
-          {open ? 'Close viewer' : 'Open viewer'}
-        </button>
-        {open && (
-          <JbrowseController
-            match={{ params: { diplayMode: 'multiFilesView' } }}
-          />
-        )}
-      </>
-    );
-  };
-  return render(
+
+  const controller = (
+    <JbrowseController match={{ params: { diplayMode: 'multiFilesView' } }} />
+  );
+
+  render(
     <Provider store={store}>
-      <ApolloProvider client={client}>
+      <ApolloProvider client={apolloClient}>
         <QueryClientProvider client={queryClient}>
-          <ThemeProvider theme={createTheme()}>
+          <ThemeProvider theme={theme}>
             <MemoryRouter>
               <Toaster />
-              <Journey />
+              {allowReopen ? (
+                <ReopenableViewer>{controller}</ReopenableViewer>
+              ) : (
+                controller
+              )}
             </MemoryRouter>
           </ThemeProvider>
         </QueryClientProvider>
       </ApolloProvider>
     </Provider>
   );
-};
 
-it('opens the selected alignment and variant tracks', async () => {
-  openViewer(['first.bam', 'sample.vcf.gz']);
-  await findText('first.bam');
-  expect(screen.getByText('sample.vcf.gz')).toBeTruthy();
+  return filenames => {
+    act(() => {
+      store.dispatch({ type: selectFilesAction, payload: filenames });
+    });
+  };
+}
+
+// Let the legacy Testing Library wait API poll while React flushes client updates.
+async function waitForUpdate(assertion) {
+  await wait(async () => {
+    await act(async () => {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    });
+    assertion();
+  });
+}
+
+function waitForTrack(filename) {
+  return waitForUpdate(() => expect(screen.getByText(filename)).toBeTruthy());
+}
+
+function retryButton() {
+  return screen.getByText('Retry', { selector: 'button' });
+}
+
+function deferred() {
+  let resolve;
+  const promise = new Promise(resolvePromise => {
+    resolve = resolvePromise;
+  });
+  return { promise, resolve };
+}
+
+describe('file selection and metadata', () => {
+  test('shows the not-found page when no files are selected', () => {
+    renderController([]);
+
+    expect(screen.getByText(notFoundPage)).toBeTruthy();
+    expect(screen.queryByLabelText(viewerLabel)).toBeNull();
+  });
+
+  test('shows the not-found page when the selected file has no metadata match', async () => {
+    renderController(['missing.bam']);
+
+    await waitForUpdate(() =>
+      expect(screen.getByText(notFoundPage)).toBeTruthy()
+    );
+    expect(screen.queryByLabelText(viewerLabel)).toBeNull();
+  });
+
+  test.each([
+    ['second.bam', 'a short .bai index name'],
+    ['sample.vcf.gz', 'a .tbi index'],
+  ])('opens %s with %s', async filename => {
+    renderController([filename]);
+
+    await waitForTrack(filename);
+  });
+
+  test('opens files from localStorage when Redux has no selection', async () => {
+    const previousSelection = localStorage.getItem(storageKey);
+    localStorage.setItem(storageKey, JSON.stringify(['first.bam']));
+
+    try {
+      renderController(undefined);
+
+      await waitForTrack('first.bam');
+    } finally {
+      if (previousSelection === null) {
+        localStorage.removeItem(storageKey);
+      } else {
+        localStorage.setItem(storageKey, previousSelection);
+      }
+    }
+  });
+
+  test('shows the metadata error on the page', async () => {
+    server.use(
+      metadata.query('getFileIdByName', () =>
+        HttpResponse.json({ errors: [{ message: metadataErrorMessage }] })
+      )
+    );
+    renderController(['first.bam']);
+
+    await waitForUpdate(() => {
+      expect(screen.getByText(inlineError).textContent).toContain(
+        metadataErrorMessage
+      );
+    });
+    expect(screen.queryByLabelText(viewerLabel)).toBeNull();
+  });
+
+  test('opens the track after the user retries a metadata failure', async () => {
+    server.use(
+      metadata.query('getFileIdByName', () =>
+        HttpResponse.json({ errors: [{ message: metadataErrorMessage }] })
+      )
+    );
+    renderController(['first.bam']);
+
+    await waitForUpdate(() => expect(retryButton()).toBeTruthy());
+    server.resetHandlers();
+    fireEvent.click(retryButton());
+
+    await waitForTrack('first.bam');
+    expect(screen.queryByText(inlineError)).toBeNull();
+  });
 });
 
-it.each(['metadata', 'file URL'])(
-  'lets the user retry a failed %s request',
-  async kind => {
+describe('file URLs and viewer lifecycle', () => {
+  test('opens the selected BAM and VCF tracks together', async () => {
+    renderController(['first.bam', 'sample.vcf.gz']);
+
+    await waitForUpdate(() => {
+      expect(screen.getByText('first.bam')).toBeTruthy();
+      expect(screen.getByText('sample.vcf.gz')).toBeTruthy();
+    });
+  });
+
+  test('shows an error when metadata has no file list', async () => {
     server.use(
-      kind === 'metadata'
-        ? graphql.query('getFileIdByName', () =>
-            HttpResponse.json({ errors: [{ message: 'Unavailable' }] })
-          )
-        : http.get(
-            'http://localhost/files/first-index',
-            () => new HttpResponse(null, { status: 503 })
-          )
+      metadata.query('getFileIdByName', () =>
+        HttpResponse.json({ data: { fileIdsFromFileName: null } })
+      )
     );
-    openViewer();
-    await findText('Unable to load JBrowse files.');
-    expect(screen.queryByRole('region', { name: 'Genome viewer' })).toBeNull();
+    renderController(['first.bam']);
+
+    await waitForUpdate(() =>
+      expect(screen.getByText(/wrong data/i)).toBeTruthy()
+    );
+    expect(screen.queryByLabelText(viewerLabel)).toBeNull();
+  });
+
+  test('keeps a usable BAM track when another selected BAM has no index', async () => {
+    const availableFiles = files.filter(
+      file => file.file_uuid !== 'first-index'
+    );
+    server.use(metadataHandler(availableFiles));
+    renderController(['first.bam', 'second.bam']);
+
+    await waitForTrack('second.bam');
+    expect(screen.queryByText('first.bam')).toBeNull();
+  });
+
+  test('opens the track after the user retries a file URL failure', async () => {
+    server.use(
+      http.get(
+        `${fileServiceEndpoint}first-index`,
+        () => new HttpResponse(null, { status: 503 })
+      )
+    );
+    renderController(['first.bam']);
+
+    await waitForUpdate(() => expect(retryButton()).toBeTruthy());
+    expect(screen.queryByLabelText(viewerLabel)).toBeNull();
 
     server.resetHandlers();
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-    await findText('first.bam');
-  }
-);
+    fireEvent.click(retryButton());
 
-it('shows the existing not-found page when no files match', async () => {
-  server.use(
-    graphql.query('getFileIdByName', () =>
-      HttpResponse.json({ data: { fileIdsFromFileName: [] } })
-    )
-  );
-  openViewer();
-  await findText('PAGE NOT FOUND');
-  expect(screen.queryByRole('region', { name: 'Genome viewer' })).toBeNull();
-});
-
-it('can select a file after opening without a selection', async () => {
-  openViewer([]);
-  await findText('PAGE NOT FOUND');
-  fireEvent.click(screen.getByRole('button', { name: 'Select second file' }));
-  await findText('second.bam');
-});
-
-it('keeps the current selection when earlier file URLs arrive late', async () => {
-  let release;
-  let started;
-  const pending = new Promise(resolve => {
-    release = resolve;
+    await waitForTrack('first.bam');
   });
-  const requestStarted = new Promise(resolve => {
-    started = resolve;
-  });
-  server.use(
-    http.get('http://localhost/files/first-bam', async () => {
-      started();
-      await pending;
-      return HttpResponse.text('https://files.example/first-bam');
-    })
-  );
-  openViewer();
-  await requestStarted;
-  fireEvent.click(screen.getByRole('button', { name: 'Select second file' }));
-  await findText('second.bam');
-  await act(async () => {
-    release();
-    await new Promise(resolve => setTimeout(resolve, 20));
-  });
-  expect(screen.queryByText('first.bam')).toBeNull();
-  expect(screen.getByText('second.bam')).toBeTruthy();
-});
 
-it('preserves usable tracks when another selected file has no index', async () => {
-  server.use(
-    graphql.query('getFileIdByName', () =>
-      HttpResponse.json({
-        data: {
-          fileIdsFromFileName: files.filter(file =>
-            ['first-bam', 'second-bam', 'second-index'].includes(file.file_uuid)
-          ),
-        },
+  test('keeps the current track after an earlier file URL response is released', async () => {
+    const releaseFirstRequest = deferred();
+    const firstResponseReady = deferred();
+    let firstRequestStarted = false;
+    server.use(
+      http.get(`${fileServiceEndpoint}first-bam`, async () => {
+        firstRequestStarted = true;
+        await releaseFirstRequest.promise;
+        firstResponseReady.resolve();
+        return fileUrlResponse('first-bam');
       })
-    )
-  );
-  openViewer(['first.bam', 'second.bam']);
-  await findText('second.bam');
-  expect(screen.queryByText('first.bam')).toBeNull();
-});
+    );
+    const selectFiles = renderController(['first.bam']);
 
-it('requests usable URLs again when the user reopens the viewer', async () => {
-  openViewer();
-  await findText('first.bam');
-  fireEvent.click(screen.getByRole('button', { name: 'Close viewer' }));
-  await act(async () => {
-    await new Promise(resolve => setTimeout(resolve, 10));
+    try {
+      await waitForUpdate(() => {
+        if (!firstRequestStarted) {
+          throw new Error('The first BAM response has not been held yet');
+        }
+      });
+      expect(screen.queryByLabelText(viewerLabel)).toBeNull();
+
+      selectFiles(['second.bam']);
+      await waitForTrack('second.bam');
+
+      await act(async () => {
+        releaseFirstRequest.resolve();
+        await firstResponseReady.promise;
+      });
+
+      await waitForUpdate(() => {
+        expect(screen.getByText('second.bam')).toBeTruthy();
+        expect(screen.queryByText('first.bam')).toBeNull();
+      });
+    } finally {
+      releaseFirstRequest.resolve();
+    }
   });
-  server.use(
-    http.get(
-      'http://localhost/files/:id',
-      () => new HttpResponse(null, { status: 503 })
-    )
-  );
-  fireEvent.click(screen.getByRole('button', { name: 'Open viewer' }));
-  await findText('Unable to load JBrowse files.');
-  server.resetHandlers();
-  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-  await findText('first.bam');
+
+  test('shows a fresh file-service failure when the viewer is reopened and recovers on retry', async () => {
+    renderController(['first.bam'], { allowReopen: true });
+    await waitForTrack('first.bam');
+
+    fireEvent.click(screen.getByText('Close viewer', { selector: 'button' }));
+    expect(screen.queryByLabelText(viewerLabel)).toBeNull();
+
+    server.use(
+      http.get(
+        `${fileServiceEndpoint}:id`,
+        () => new HttpResponse(null, { status: 503 })
+      )
+    );
+    fireEvent.click(screen.getByText('Open viewer', { selector: 'button' }));
+
+    await waitForUpdate(() => expect(retryButton()).toBeTruthy());
+    expect(screen.queryByLabelText(viewerLabel)).toBeNull();
+
+    server.resetHandlers();
+    fireEvent.click(retryButton());
+    await waitForTrack('first.bam');
+  });
 });

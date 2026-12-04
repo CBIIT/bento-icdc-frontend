@@ -22,6 +22,7 @@ import {
   FILE_TYPE_BAM,
   FILE_TYPE_BAI,
   FILE_TYPE_VCF,
+  FILE_TYPE_VCF_EXTENSION,
   FILE_TYPE_VCF_INDEX,
   MULTI_FILES_VIEW,
   JbrowserFiles,
@@ -160,7 +161,7 @@ export const setVarientUrl = vcfFiles => {
   const variantUris = {};
   vcfFiles.forEach(file => {
     variantUris.file_name = file.file_name;
-    if (file.file_type === FILE_TYPE_VCF) {
+    if (file.file_type === FILE_TYPE_VCF_EXTENSION) {
       variantUris.vcfGzLocationUri = file.file_location;
     }
     if (file.file_type === FILE_TYPE_VCF_INDEX) {
