@@ -8,6 +8,7 @@ import {
   FILE_TYPE_BAM,
   FILE_TYPE_VCF,
   FILE_TYPE_VCF_INDEX,
+  FILE_TYPE_VCF_EXTENSION,
   jBrowseOptions,
 } from '../../bento/JBrowseData';
 import { Typography } from '../../components/Wrappers/Wrappers';
@@ -36,7 +37,7 @@ const JbrowseController = ({ match }) => {
   const generateIndexFile = selectedFiles => {
     const files = [];
     const vcfFiles1 = selectedFiles.filter(item =>
-      item.includes(FILE_TYPE_VCF)
+      item.includes(FILE_TYPE_VCF_EXTENSION)
     );
     const bamFiles1 = selectedFiles.filter(item =>
       item.includes(FILE_TYPE_BAM)
@@ -63,7 +64,7 @@ const JbrowseController = ({ match }) => {
     const formatedFiles = [];
     selectedFiles.forEach(item => {
       const fileName = `${item}`
-        .replace(`.${FILE_TYPE_VCF}`, '')
+        .replace(`.${FILE_TYPE_VCF}.${FILE_TYPE_VCF_EXTENSION}`, '')
         .replace(`.${FILE_TYPE_BAM}`, '');
       const filteredFiles = files.filter(c => c.file_name.includes(fileName));
       // rename BAM index file - to BAM file
