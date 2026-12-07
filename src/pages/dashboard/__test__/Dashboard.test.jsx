@@ -495,23 +495,50 @@ it('lets users change an expanded filter while its previous results are still lo
 
 it('keeps filters available after a failed search and restores the submitted search on retry', async () => {
   openDashboard();
-  await screen.findByText('CASE-BEAGLE');
+  await wait(() => {
+    const table = visibleTableControl('table');
+    expect(table).toBeTruthy();
+    const results = within(table);
+    expect(results.queryByText('CASE-BEAGLE')).toBeTruthy();
+    expect(results.queryByText('CASE-POODLE')).toBeTruthy();
+  });
   fireEvent.click(screen.getByText('Breed', { selector: 'div' }));
+
+  let searchUnavailable = true;
   server.use(
-    graphql
-      .link(endpoint)
-      .query('dashboardSearchQuery', () => HttpResponse.error(), { once: true })
+    graphql.link(endpoint).query('dashboardSearchQuery', request => {
+      if (searchUnavailable && request.variables.search_text === 'BEAGLE') {
+        return HttpResponse.error();
+      }
+      return HttpResponse.json(respond(request));
+    })
   );
+
   const input = screen.getByRole('textbox', { name: '' });
   fireEvent.change(input, { target: { value: 'BEAGLE' } });
-  fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' });
-  await screen.findByText('Unable to load dashboard data.');
+  await act(async () => {
+    fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' });
+  });
+
+  await wait(() => {
+    expect(screen.queryByText('Unable to load dashboard data.')).toBeTruthy();
+  });
   expect(
     isInaccessible(screen.getByText('Poodle', { selector: '[role=button] p' }))
   ).toBe(false);
-  fireEvent.click(screen.getByText('Retry', { selector: 'button' }));
-  await screen.findByText('CASE-BEAGLE');
-  expect(screen.queryByText('CASE-POODLE')).toBeNull();
+
+  searchUnavailable = false;
+  await act(async () => {
+    fireEvent.click(screen.getByText('Retry', { selector: 'button' }));
+  });
+
+  await wait(() => {
+    const table = visibleTableControl('table');
+    expect(table).toBeTruthy();
+    const results = within(table);
+    expect(results.queryByText('CASE-BEAGLE')).toBeTruthy();
+    expect(results.queryByText('CASE-POODLE')).toBeNull();
+  });
   expect(screen.getByRole('textbox', { name: '' }).value).toBe('BEAGLE');
   expect(
     isInaccessible(screen.getByText('Poodle', { selector: '[role=button] p' }))
