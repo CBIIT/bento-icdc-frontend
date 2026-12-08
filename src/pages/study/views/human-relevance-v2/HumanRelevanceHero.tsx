@@ -180,7 +180,14 @@ export default function HumanRelevanceHero({
               <br />
               comparative data
             </span>
-            <a className="hero-comparative-link" href={`#${comparativeId}`}>
+            <a
+              className="hero-comparative-link"
+              href={`#${comparativeId}`}
+              onClick={event => {
+                event.preventDefault();
+                document.getElementById(comparativeId)?.scrollIntoView();
+              }}
+            >
               Scroll down to view the C3DC Comparative Data Table
             </a>
           </div>
