@@ -179,6 +179,7 @@
     "type-check:watch": "tsc --noEmit --watch",
     "dev": "npm i --legacy-peer-deps && NODE_ENV=development webpack-dev-server --config ./webpack/dev.js",
     "build": "NODE_ENV=production webpack --config ./webpack/prod.js",
+    "build:debug": "NODE_ENV=production DEBUG_BUILD=true webpack --config ./webpack/prod.js",
     "serve": "http-server dist",
     "prepare": "husky",
     "generate": "graphql-codegen",

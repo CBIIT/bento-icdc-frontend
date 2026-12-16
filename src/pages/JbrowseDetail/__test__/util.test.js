@@ -30,7 +30,7 @@ import {
   setAlignmentUrl,
   setSelectedFiles,
   setVarientUrl,
-} from '../util.js';
+} from '../util';
 
 const bamFile = {
   file_name: 'sample.bam',
@@ -138,6 +138,15 @@ describe('getSessionDisplayValue', () => {
 });
 
 describe('getDefaultSession', () => {
+  test('reports a custom track missing a display type', () => {
+    expect(() =>
+      getDefaultSession(
+        [{ type: 'FeatureTrack', trackId: 'annotations-1' }],
+        defaultSession
+      )
+    ).toThrow('JBrowse track "annotations-1" has no display type.');
+  });
+
   test('appends alignment, variant, and custom displays in input order', () => {
     const session = JSON.parse(JSON.stringify(defaultSession));
     const tracks = [

@@ -65,6 +65,10 @@ We use **NVM (Node Version Manager)** to ensure everyone is using the correct No
 
 See the [MSW testing guide](test/README.md) for the shared Jest setup, REST and GraphQL handlers, client cleanup, and tests of user behavior. The [dashboard test guide](src/pages/dashboard/__test__/README.md) covers its fixtures and scenarios.
 
+Run `npm run test:jbrowse-coverage` to require at least 95% statement, branch,
+function, and line coverage across [JBrowse Detail](src/pages/JbrowseDetail).
+The command writes its coverage report to `coverage/jbrowse`.
+
 ## Contribution Workflow
 - Create a new branch for your feature or fix.
     - feature: `feature/<issue-number>`. eg `feature/ICDC-0001`.
@@ -166,6 +170,23 @@ Commits are allowed only if code passes all hook checks, helping prevent issues 
 
 ## Environment Variables
 Environment variables are injected into the app based on .env files.
+
+JBrowse loads its reference catalog through `REACT_APP_REFERENCE_CATALOG_MANIFEST_URL`.
+When GraphQL reports a reference as `unmatched`, the viewer uses the unique
+`unresolved_references` entry whose `affected_studies` contains that study,
+including entries pending verification. The entry's `base_reference` must be
+a canonical `references` ID. This is a display fallback only: it does not
+override a matched reference, suppress conflicts or errors, or change GraphQL data.
+The viewer uses the resolved catalog assembly and only adds tracks configured
+for it. The catalog's optional `annotation_tracks` list selects which compatible
+tracks to show; an empty list disables them. `CanFam3.1` keeps its default BAM
+and VCF opening regions and its existing RefSeq, Ensembl, and lifted human gene
+tracks. `UU_Cfam_GSD_1.0` and `ROS_Cfam_1.0` use their own UCSC RefSeq and
+Ensembl BigBed tracks. To enable them in a deployed catalog that currently has
+empty lists, publish a catalog release with the new track IDs.
+If a GraphQL request for file or reference metadata fails, the JBrowse page
+shows an error with a Retry action instead of opening the viewer with partial
+metadata.
 
 ### File Precedence:
 `.env.development.local, .env.development, .env.local, and .env` are used in this order, with `.env` having the lowest priority.

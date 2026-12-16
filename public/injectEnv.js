@@ -2,8 +2,8 @@ window.injectedEnv = {
   REACT_APP_BACKEND_GETUSERINFO_API: 'https://k9dc.essential-dev.com/fence/login/',
   REACT_APP_LOGIN_URL: 'https://nci-crdc-staging.datacommons.io/user/oauth2/authorize?client_id=82pslYFJqA7auRvKYfTOK67jzQAMb8f6C33tlmZz&response_type=code&redirect_uri=https%3A%2F%2Fk9dc.essential-dev.com%2F&scope=openid%20user',
   REACT_APP_USER_LOGOUT_URL: 'https://k9dc.essential-dev.com/fence/logout',
-  REACT_APP_BACKEND_API: 'https://caninecommons-dev.cancer.gov/v1/graphql/',
-  REACT_APP_BACKEND_VERSION: 'https://caninecommons-dev.cancer.gov/version',
+  REACT_APP_BACKEND_API: 'http://localhost:9080/v1/graphql/',
+  REACT_APP_BACKEND_VERSION: 'https://caninecommons.cancer.gov/version',
   REACT_APP_APPLICATION_VERSION: 'YYYY_MM_DD/HH:MM',
   REACT_APP_FE_VERSION: 'v3.8.7-588',
   REACT_APP_FILE_SERVICE_VERSION: 'https://caninecommons.cancer.gov/api/files/version',
@@ -20,5 +20,6 @@ window.injectedEnv = {
   REACT_APP_INTEROP_SERVICE_VERSION: 'https://caninecommons-dev.cancer.gov/api/interoperation/version',
   REACT_APP_FILE_CENTRIC_CART_README: 'https://raw.githubusercontent.com/CBIIT/icdc-readMe-content/dev/My_Files_Cart_Page_README.md',
   REACT_APP_DMN_VERSIONS_FILE: 'https://raw.githubusercontent.com/CBIIT/icdc-model-tool/refs/heads/develop/model-desc/version.md',
-  REACT_APP_DMN_EXAMPLE_LOADING_FILES: 'https://github.com/CBIIT/icdc-model-tool/raw/refs/heads/develop/model-desc/ICDC_Example_Files.zip'
+  REACT_APP_DMN_EXAMPLE_LOADING_FILES: 'https://github.com/CBIIT/icdc-model-tool/raw/refs/heads/develop/model-desc/ICDC_Example_Files.zip',
+  REACT_APP_REFERENCE_CATALOG_MANIFEST_URL: 'https://raw.githubusercontent.com/CBIIT/bento-jbrowse-viewer/refs/heads/main/reference-genome-catalog/current.yml'
 };
