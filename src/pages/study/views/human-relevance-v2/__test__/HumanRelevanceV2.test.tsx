@@ -91,13 +91,10 @@ it('explains missing study information and omits the NCI link when unavailable',
   ).toBeTruthy();
 });
 
-it('shows aggregate counts for the comparable studies and updates when the studies change', () => {
+it('shows the supplied C3DC totals and updates when they change', () => {
   const { rerender } = render(
     <ComparativeSummary
-      studies={[
-        { participants: 1200, samples: 1500, files: 2000 },
-        { participants: 300, samples: 200, files: 400 },
-      ]}
+      totals={{ studies: 2, participants: 1500, samples: 1700, files: 2400 }}
     />
   );
   const countFor = (label: string) =>
@@ -107,7 +104,11 @@ it('shows aggregate counts for the comparable studies and updates when the studi
   expect(countFor('Samples')).toBe('1,700');
   expect(countFor('Files')).toBe('2,400');
 
-  rerender(<ComparativeSummary studies={[]} />);
+  rerender(
+    <ComparativeSummary
+      totals={{ studies: 0, participants: 0, samples: 0, files: 0 }}
+    />
+  );
   for (const label of ['Studies', 'Participants', 'Samples', 'Files']) {
     expect(countFor(label)).toBe('0');
   }

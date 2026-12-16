@@ -110,7 +110,7 @@ const studyData = {
 
 const mockHumanRelevanceQuery = useQuery;
 
-describe('Human Relevance V2 access', () => {
+describe('Human Relevance layout', () => {
   const originalLocation = window.location;
 
   afterEach(() => {
@@ -123,12 +123,12 @@ describe('Human Relevance V2 access', () => {
   it.each([
     ['localhost', 'Osteosarcoma', true],
     ['caninecommons-dev.cancer.gov', ' osteosarcoma ', true],
-    ['caninecommons.cancer.gov', 'Osteosarcoma', false],
-    ['caninecommons-qa.cancer.gov', 'Osteosarcoma', false],
+    ['caninecommons.cancer.gov', 'Osteosarcoma', true],
+    ['caninecommons-qa.cancer.gov', 'Osteosarcoma', true],
     ['localhost', 'Bone Cancer', false],
     ['localhost', 'Lymphoma', false],
   ])(
-    'offers V2 on %s for %s only when eligible',
+    'uses the osteosarcoma layout on %s for %s only when eligible',
     (hostname, cancer, available) => {
       Object.defineProperty(window, 'location', {
         configurable: true,
@@ -146,10 +146,12 @@ describe('Human Relevance V2 access', () => {
           <StudyDetailView data={studyData} initTab="" />
         </MemoryRouter>
       );
-      const tab = screen.queryByRole('button', { name: 'HUMAN RELEVANCE V2' });
+      const tab = screen.getByRole('button', {
+        name: 'HUMAN RELEVANCE',
+        exact: true,
+      });
+      fireEvent.click(tab);
       if (available) {
-        expect(tab).toBeTruthy();
-        fireEvent.click(tab);
         expect(
           screen.getByRole('region', { name: 'Human relevance overview' })
         ).toBeTruthy();
@@ -159,11 +161,16 @@ describe('Human Relevance V2 access', () => {
           ).getByText('Study-specific human relevance.')
         ).toBeTruthy();
       } else {
-        expect(tab).toBeNull();
+        expect(
+          screen.queryByRole('region', { name: 'Human relevance overview' })
+        ).toBeNull();
       }
       expect(
-        screen.getByRole('button', { name: 'HUMAN RELEVANCE', exact: true })
-      ).toBeTruthy();
+        screen.getAllByRole('button', { name: 'HUMAN RELEVANCE', exact: true })
+      ).toHaveLength(1);
+      expect(
+        screen.queryByRole('button', { name: 'HUMAN RELEVANCE V2' })
+      ).toBeNull();
     }
   );
 });

@@ -2,6 +2,7 @@ import { COMPARATIVE_DIAGNOSIS, C3DC_URL } from './constants';
 import React from 'react';
 import styled from '@emotion/styled';
 import StatIcon from './ComparativeStatIcon';
+import type { ComparativeTotals } from './comparativeData';
 
 const Banner = styled.div`
   display: flex;
@@ -120,23 +121,13 @@ const Counts = styled.div`
   }
 `;
 
-type SummaryStudy = { participants: number; samples: number; files: number };
-
 export default function ComparativeSummary({
-  studies,
+  totals,
 }: {
-  studies: SummaryStudy[];
+  totals: ComparativeTotals;
 }) {
-  const totals = studies.reduce(
-    (sum, study) => ({
-      participants: sum.participants + study.participants,
-      samples: sum.samples + study.samples,
-      files: sum.files + study.files,
-    }),
-    { participants: 0, samples: 0, files: 0 }
-  );
   const stats = [
-    ['Studies', studies.length],
+    ['Studies', totals.studies],
     ['Participants', totals.participants],
     ['Samples', totals.samples],
     ['Files', totals.files],
@@ -155,7 +146,7 @@ export default function ComparativeSummary({
             <div key={label}>
               <StatIcon type={label} />
               <dt>{label}</dt>
-              <dd>{count.toLocaleString('en-US')}</dd>
+              <dd>{count?.toLocaleString('en-US') ?? 'N/A'}</dd>
             </div>
           ))}
         </dl>

@@ -2,7 +2,7 @@ import React from 'react';
 import styled from '@emotion/styled';
 import { TableContextProvider } from '../../../../bento-core';
 import PaginatedTableView from '../../../../components/PaginatedTable/TableView';
-import { mockComparativeStudies } from './mockComparativeData';
+import type { ComparativeData } from './comparativeData';
 import ComparativeSummary from './ComparativeSummary';
 import { comparativeTableConfig } from './comparativeTableConfig';
 import { comparativeTableTheme } from './comparativeTableTheme';
@@ -17,18 +17,28 @@ const Frame = styled.div`
   }
 `;
 
-export default function ComparativeTable() {
+export default function ComparativeTable({ data }: { data?: ComparativeData }) {
+  if (!data) {
+    return (
+      <Frame>
+        <p role="status" style={{ padding: 24 }}>
+          Comparative data is not available for this study.
+        </p>
+      </Frame>
+    );
+  }
+
   return (
     <Frame>
-      <ComparativeSummary studies={mockComparativeStudies} />
+      <ComparativeSummary totals={data.totals} />
       <TableContextProvider>
         <PaginatedTableView
           isServer={false}
-          tblRows={mockComparativeStudies}
+          tblRows={data.studies}
           config={comparativeTableConfig}
           customthemeConfig={comparativeTableTheme}
           tableLayOut={[{ container: 'paginatedTable', paginatedTable: true }]}
-          totalRowCount={mockComparativeStudies.length}
+          totalRowCount={data.studies.length}
         />
       </TableContextProvider>
     </Frame>

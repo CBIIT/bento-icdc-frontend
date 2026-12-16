@@ -11,7 +11,7 @@ export const comparativeTableConfig = {
   extendedViewConfig: {
     download: {
       customDownload: false,
-      downloadFileName: 'ICDC_Comparative_Studies_Mock',
+      downloadFileName: 'ICDC_Comparative_Studies',
       downloadCsv: 'Download Table Contents As CSV',
     },
     manageViewColumns: { title: 'View Columns' },
@@ -27,6 +27,7 @@ export const comparativeTableConfig = {
     ].map(([dataField, header]) => ({
       dataField,
       header,
+      columnDefaultValues: { null: 'N/A' },
       display: true,
       sort: 'asc',
       tooltipText: 'sort',
@@ -45,6 +46,7 @@ export const comparativeTableConfig = {
     })),
     ...['Participants', 'Samples', 'Files'].map(label => ({
       dataField: label.toLowerCase(),
+      columnDefaultValues: { null: 'N/A' },
       header: `Number of ${label}`,
       headerType: headerTypes.CUSTOM_ELEM,
       customColHeaderRender: () => <CountHeader label={label} />,

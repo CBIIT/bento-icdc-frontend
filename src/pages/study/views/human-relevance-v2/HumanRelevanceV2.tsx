@@ -4,6 +4,7 @@ import { HumanRelevanceNodeData } from '../../../../generated-types/types';
 import ComparativeTable from './ComparativeTable';
 import HumanRelevanceHero from './HumanRelevanceHero';
 import ComparativeIntro from './ComparativeIntro';
+import type { ComparativeData } from './comparativeData';
 
 const Page = styled.div`
   padding: 24px 32px 48px;
@@ -93,9 +94,11 @@ const displayList = (items?: Array<string | null> | null) =>
 export default function HumanRelevanceV2({
   data,
   artwork,
+  comparativeData,
 }: {
   data?: HumanRelevanceNodeData;
   artwork: { src: string; alt: string };
+  comparativeData?: ComparativeData;
 }) {
   const comparativeId = useId();
 
@@ -130,7 +133,7 @@ export default function HumanRelevanceV2({
         aria-labelledby={`${comparativeId}-title`}
       >
         <ComparativeIntro titleId={`${comparativeId}-title`} />
-        <ComparativeTable />
+        <ComparativeTable data={comparativeData} />
       </ComparativeSection>
     </Page>
   );

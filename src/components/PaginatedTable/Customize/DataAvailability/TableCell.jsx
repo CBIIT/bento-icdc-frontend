@@ -33,35 +33,35 @@ const DataAvailabilityCellView = props => {
     <ul className={classes.crdcLinks}>
       {linksArray.map((link, index) => (
         <li key={`${link.repository}-${index}`}>
-          {link.url.toLowerCase() !== 'api failed' ? (
-            <a
-              className={classes.crdcLinkStyle}
-              target="_blank"
-              rel="noreferrer"
-              href={link.url}
-            >
-              {`${link.repository} | ICDC-${clinicalStudyDesignation}`}
-              <img
-                style={{
-                  width: '1.5em',
-                }}
-                src="https://raw.githubusercontent.com/CBIIT/datacommons-assets/main/icdc/images/svgs/ExternalLink.svg"
-                alt="external link icon"
-              />
-            </a>
-          ) : (
-            <div className={classes.crdcApiFailed}>
-              {`${link.repository} | ${link.url}`}
-            </div>
-          )}
+          <a
+            className={classes.crdcLinkStyle}
+            target="_blank"
+            rel="noreferrer"
+            href={link.url}
+          >
+            {`${link.repository} | ICDC-${clinicalStudyDesignation}`}
+            <img
+              style={{
+                width: '1.5em',
+              }}
+              src="https://raw.githubusercontent.com/CBIIT/datacommons-assets/main/icdc/images/svgs/ExternalLink.svg"
+              alt="external link icon"
+            />
+          </a>
         </li>
       ))}
     </ul>
   );
 
-  const studyData = interOpData?.externalDataOverview ?? [];
-  const crdcLinks =
-    studyData.length > 0 ? studyData.flatMap(item => item.CRDCLinks || []) : [];
+  const currentStudyData = (interOpData?.externalDataOverview ?? []).filter(
+    study => study && study.clinical_study_designation === studyDesignation
+  );
+  const crdcLinks = currentStudyData
+    .flatMap(study => study.CRDCLinks || [])
+    .filter(
+      link =>
+        link?.url?.trim() && link.url.trim().toLowerCase() !== 'api failed'
+    );
   const generateIndicatorTooltipTitle = () => {
     switch (dataField) {
       case 'numberOfCaseFiles':
@@ -74,22 +74,17 @@ const DataAvailabilityCellView = props => {
         return `${numberOfPublications} Publication(s)`;
       default: {
         return (
-          studyData.length && generateCRDCLinks(crdcLinks, studyDesignation)
+          currentStudyData.length &&
+          generateCRDCLinks(crdcLinks, studyDesignation)
         );
       }
     }
   };
 
   const value = props[dataField];
-  const currentStudyData = interOpData?.externalDataOverview?.filter(
-    study => study.clinical_study_designation === studyDesignation
-  );
   let flag;
-  if (
-    dataField === 'CRDCLinksText' &&
-    currentStudyData?.[0]?.CRDCLinks.length
-  ) {
-    flag = true;
+  if (dataField === 'CRDCLinksText') {
+    flag = crdcLinks.length > 0;
   } else {
     flag = Array.isArray(value) ? value.length > 0 : value > 0;
   }

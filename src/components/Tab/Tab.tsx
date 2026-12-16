@@ -57,7 +57,11 @@ const TabItems: React.FC<TabItemsProps> = ({
   tabPadding,
   iconSpacing,
 }) => {
-  function getTabLalbel(title: string, image: string, index: number) {
+  function getTabLalbel(
+    title: string,
+    image: string | undefined,
+    index: number
+  ) {
     return (
       <TabLabel
         title={title}

@@ -189,11 +189,6 @@ export const tab = {
       label: 'HUMAN RELEVANCE',
       value: 'human_relevance',
     },
-    {
-      index: 7,
-      label: 'HUMAN RELEVANCE V2',
-      value: 'human_relevance_v2',
-    },
   ],
   publication: {
     numbOfPublishPerView: 2,
