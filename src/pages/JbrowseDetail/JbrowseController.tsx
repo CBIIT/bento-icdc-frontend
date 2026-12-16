@@ -109,48 +109,50 @@ const JbrowseController = ({
     [fileRows]
   );
 
-  const { studyCodes, fileFormats, selectedStudyFormats } = useMemo(() => {
-    const studyCodeSet = new Set<string>();
-    const fileFormatSet = new Set<string>();
-    const selectedStudyFormatsByKey = new Map<
-      string,
-      Parameters<typeof resolveSelectedReferences>[0][number]
-    >();
-    if (!loading && !error) {
-      const filesByName = new Map(files.map(file => [file.file_name, file]));
-      for (const fileName of allFiles || []) {
-        const file = filesByName.get(fileName);
-        if (!file?.study_code?.trim()) {
-          continue;
+  const { studyCodes, fileFormats, selectedStudyFormats, missingStudyCode } =
+    useMemo(() => {
+      const studyCodeSet = new Set<string>();
+      const fileFormatSet = new Set<string>();
+      let missingStudyCode = false;
+      const selectedStudyFormatsByKey = new Map<
+        string,
+        Parameters<typeof resolveSelectedReferences>[0][number]
+      >();
+      if (!loading && !error) {
+        const filesByName = new Map(files.map(file => [file.file_name, file]));
+        for (const fileName of allFiles || []) {
+          let fileFormat;
+          if (fileName.endsWith(`.${FILE_TYPE_BAM}`)) {
+            fileFormat = FILE_TYPE_BAM.toUpperCase();
+          } else if (
+            fileName.endsWith(`.${FILE_TYPE_VCF}.${FILE_TYPE_VCF_EXTENSION}`)
+          ) {
+            fileFormat = FILE_TYPE_VCF.toUpperCase();
+          } else {
+            continue;
+          }
+          const file = filesByName.get(fileName);
+          if (!file?.study_code?.trim()) {
+            missingStudyCode = true;
+            continue;
+          }
+          const studyCode = file.study_code.trim();
+          studyCodeSet.add(studyCode);
+          fileFormatSet.add(fileFormat);
+          selectedStudyFormatsByKey.set(`${studyCode}:${fileFormat}`, {
+            studyCode,
+            fileFormat,
+          });
         }
-        let fileFormat;
-        if (file.file_name.endsWith(`.${FILE_TYPE_BAM}`)) {
-          fileFormat = FILE_TYPE_BAM.toUpperCase();
-        } else if (
-          file.file_name.endsWith(
-            `.${FILE_TYPE_VCF}.${FILE_TYPE_VCF_EXTENSION}`
-          )
-        ) {
-          fileFormat = FILE_TYPE_VCF.toUpperCase();
-        } else {
-          continue;
-        }
-        const studyCode = file.study_code.trim();
-        studyCodeSet.add(studyCode);
-        fileFormatSet.add(fileFormat);
-        selectedStudyFormatsByKey.set(`${studyCode}:${fileFormat}`, {
-          studyCode,
-          fileFormat,
-        });
       }
-    }
 
-    return {
-      studyCodes: [...studyCodeSet],
-      fileFormats: [...fileFormatSet],
-      selectedStudyFormats: [...selectedStudyFormatsByKey.values()],
-    };
-  }, [allFiles, files, error, loading]);
+      return {
+        studyCodes: [...studyCodeSet],
+        fileFormats: [...fileFormatSet],
+        selectedStudyFormats: [...selectedStudyFormatsByKey.values()],
+        missingStudyCode,
+      };
+    }, [allFiles, files, error, loading]);
   const {
     data: referenceData,
     loading: referenceLoading,
@@ -161,7 +163,7 @@ const JbrowseController = ({
     { study_code: string[]; file_format: string[] }
   >(GET_JBROWSE_REFERENCES, {
     variables: { study_code: studyCodes, file_format: fileFormats },
-    skip: studyCodes.length === 0,
+    skip: studyCodes.length === 0 || missingStudyCode,
   });
   const [catalogRetry, setCatalogRetry] = useState(0);
   const [referenceCatalog, setReferenceCatalog] = useState<Catalog | null>(
@@ -357,6 +359,13 @@ const JbrowseController = ({
     );
   }
   if (files.length === 0) return <ErrorPage />;
+  if (missingStudyCode) {
+    return (
+      <Typography variant="h5" color="error" size="sm" role="alert">
+        Unable to resolve a catalog reference for the selected files.
+      </Typography>
+    );
+  }
   if (referenceResolution?.error) {
     return (
       <Typography variant="h5" color="error" size="sm" role="alert">

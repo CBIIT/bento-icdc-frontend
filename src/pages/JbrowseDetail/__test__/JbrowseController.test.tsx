@@ -91,7 +91,7 @@ const { default: env } = jest.requireMock<{
 type FileMetadata = {
   file_uuid: string;
   file_name: string;
-  study_code?: string;
+  study_code?: string | null;
 };
 type ReferenceVariables = { study_code: string[]; file_format: string[] };
 type ReferenceResponse = { jbrowseReferences: ReferenceRow[] };
@@ -595,6 +595,44 @@ describe('reference metadata and catalog errors', () => {
     );
     expect(screen.queryByLabelText(viewerLabel)).toBeNull();
   });
+
+  test.each([
+    ['second.bam', undefined],
+    ['second.bam', null],
+    ['sample.vcf.gz', '   '],
+    ['missing.bam', undefined],
+  ])(
+    'does not open mixed selections when %s has study code %s',
+    async (filename, studyCode) => {
+      const lookup = jest.fn(() =>
+        HttpResponse.json<{ data: ReferenceResponse }>({
+          data: { jbrowseReferences: [bamReference] },
+        })
+      );
+      server.use(
+        metadataHandler(
+          files.map(file =>
+            file.file_name === filename
+              ? { ...file, study_code: studyCode }
+              : file
+          )
+        ),
+        metadata.query<ReferenceResponse, ReferenceVariables>(
+          'getJBrowseReferences',
+          lookup
+        )
+      );
+      renderController(['first.bam', filename]);
+
+      await waitForUpdate(() =>
+        expect(screen.getByRole('alert').textContent).toBe(
+          'Unable to resolve a catalog reference for the selected files.'
+        )
+      );
+      expect(screen.queryByLabelText(viewerLabel)).toBeNull();
+      expect(lookup).not.toHaveBeenCalled();
+    }
+  );
 
   test('recovers when the user retries a failed catalog load', async () => {
     const loadCatalog = jest
