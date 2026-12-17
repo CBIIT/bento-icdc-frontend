@@ -43,6 +43,14 @@ function Badge({ children, colorBrightness, color, ...props }) {
   );
 }
 
+/** @param {Omit<import('@material-ui/core').TypographyProps, 'variant'> & {
+ *   variant?: string;
+ *   weight?: string;
+ *   size?: string;
+ *   colorBrightness?: string;
+ *   family?: string;
+ * }} props
+ */
 function Typography({
   children,
   weight,

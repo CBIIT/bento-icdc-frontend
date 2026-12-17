@@ -20,5 +20,6 @@ window.injectedEnv = {
   REACT_APP_INTEROP_SERVICE_VERSION: 'https://caninecommons-dev.cancer.gov/api/interoperation/version',
   REACT_APP_FILE_CENTRIC_CART_README: 'https://raw.githubusercontent.com/CBIIT/icdc-readMe-content/dev/My_Files_Cart_Page_README.md',
   REACT_APP_DMN_VERSIONS_FILE: 'https://raw.githubusercontent.com/CBIIT/icdc-model-tool/refs/heads/develop/model-desc/version.md',
-  REACT_APP_DMN_EXAMPLE_LOADING_FILES: 'https://github.com/CBIIT/icdc-model-tool/raw/refs/heads/develop/model-desc/ICDC_Example_Files.zip'
+  REACT_APP_DMN_EXAMPLE_LOADING_FILES: 'https://github.com/CBIIT/icdc-model-tool/raw/refs/heads/develop/model-desc/ICDC_Example_Files.zip',
+  REACT_APP_REFERENCE_CATALOG_MANIFEST_URL: 'https://raw.githubusercontent.com/CBIIT/bento-jbrowse-viewer/refs/heads/main/reference-genome-catalog/current.yml'
 };

@@ -1,10 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
-import env from '../../utils/env';
 import { APP_QUERY_KEYS } from '../../utils/queryKeys';
-import { getAllFilesUri } from './util';
+import { getAllFilesUri, getFileServiceEndpoint } from './util';
 
-export const useJbrowseFileUrls = (files = [], enabled = true) => {
-  const endpoint = env.REACT_APP_FILE_SERVICE_API;
+type Files = Parameters<typeof APP_QUERY_KEYS.jbrowse.fileUrls>[1];
+
+export const useJbrowseFileUrls = (files: Files = [], enabled = true) => {
+  const endpoint = getFileServiceEndpoint();
+
   return useQuery({
     queryKey: APP_QUERY_KEYS.jbrowse.fileUrls(endpoint, files),
     queryFn: ({ signal }) =>

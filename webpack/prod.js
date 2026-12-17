@@ -13,9 +13,12 @@ const getClientEnvironment = require('../config/env');
 
 const publicUrl = paths.servedPath;
 const env = getClientEnvironment(publicUrl);
+// Local debugging only: source maps publish the original source code.
+const debugBuild = process.env.DEBUG_BUILD === 'true';
 
 module.exports = merge(common, {
   mode: 'production',
+  devtool: debugBuild ? 'source-map' : false,
   module: {
     rules: [
       {
@@ -36,7 +39,9 @@ module.exports = merge(common, {
         terserOptions: {
           compress: {
             drop_console: false,
-            pure_funcs: ['console.log', 'console.info', 'console.debug'],
+            pure_funcs: debugBuild
+              ? []
+              : ['console.log', 'console.info', 'console.debug'],
           },
         },
       }),

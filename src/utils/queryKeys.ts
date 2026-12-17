@@ -1,7 +1,7 @@
 export const APP_QUERY_KEYS = {
   jbrowse: {
     fileUrls: (
-      endpoint: string,
+      endpoint: string | undefined,
       files: ReadonlyArray<{ file_uuid: string; file_name: string }>
     ) => ['jbrowse-file-urls', endpoint, files] as const,
   },
