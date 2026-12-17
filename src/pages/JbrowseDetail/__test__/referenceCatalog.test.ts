@@ -5,6 +5,7 @@ import {
 } from '../referenceCatalog';
 
 jest.mock('axios', () => ({ __esModule: true, default: { get: jest.fn() } }));
+jest.mock('sonner', () => ({ toast: { error: jest.fn() } }));
 jest.mock('../../../utils/env', () => ({ __esModule: true, default: {} }));
 
 const makeReference = (id: string) => ({
@@ -267,10 +268,14 @@ describe('loading the reference catalog', () => {
   const { default: env } = jest.requireMock<{
     default: { REACT_APP_REFERENCE_CATALOG_MANIFEST_URL?: string };
   }>('../../../utils/env');
+  const { toast } = jest.requireMock<{
+    toast: { error: jest.Mock<void, [string, { id: string }]> };
+  }>('sonner');
   let loadCatalog: typeof loadReferenceCatalog;
 
   beforeEach(() => {
     get.mockReset();
+    toast.error.mockClear();
     env.REACT_APP_REFERENCE_CATALOG_MANIFEST_URL = manifestUrl;
     jest.isolateModules(() => {
       loadCatalog = jest.requireActual<typeof import('../referenceCatalog')>(
@@ -291,21 +296,28 @@ describe('loading the reference catalog', () => {
     ['empty YAML', '', /YAML must contain an object/],
     ['a YAML array', '- v1', /YAML must contain an object/],
     ['a scalar', 'v1', /YAML must contain an object/],
-    [
-      'no release',
-      JSON.stringify({ catalog_url: catalogUrl }),
-      /missing its release or URL/,
-    ],
-    ['no catalog URL', 'catalog_release: v1', /missing its release or URL/],
-    [
-      'a blank catalog URL',
-      'catalog_release: v1\ncatalog_url: "  "',
-      /missing its release or URL/,
-    ],
   ])('rejects a manifest with %s', async (_description, yaml, error) => {
     get.mockResolvedValueOnce({ data: yaml });
 
     await expect(loadCatalog()).rejects.toThrow(error);
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(get).toHaveBeenCalledWith(manifestUrl);
+  });
+
+  test.each([
+    ['no release', JSON.stringify({ catalog_url: catalogUrl })],
+    [
+      'a blank release',
+      'catalog_release: "  "\ncatalog_url: https://example.test/catalog.yml',
+    ],
+    ['no catalog URL', 'catalog_release: v1'],
+    ['a blank catalog URL', 'catalog_release: v1\ncatalog_url: "  "'],
+  ])('rejects a manifest with %s', async (_description, yaml) => {
+    const message = 'The catalog manifest is missing its release or URL.';
+    get.mockResolvedValueOnce({ data: yaml });
+
+    await expect(loadCatalog()).rejects.toThrow(message);
+    expect(toast.error).not.toHaveBeenCalled();
     expect(get).toHaveBeenCalledTimes(1);
     expect(get).toHaveBeenCalledWith(manifestUrl);
   });

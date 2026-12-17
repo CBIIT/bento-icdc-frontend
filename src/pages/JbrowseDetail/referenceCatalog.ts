@@ -1,6 +1,20 @@
 import axios from 'axios';
 import yaml from 'js-yaml';
+import { toast } from 'sonner';
 import env from '../../utils/env';
+
+export const INVALID_MANIFEST_MESSAGE =
+  'The catalog manifest is missing its release or URL.';
+export const REFERENCE_CATALOG_ERROR_TOAST_ID =
+  'jbrowse-reference-catalog-error';
+
+export const showInvalidManifestToast = (onRetry: () => void) => {
+  toast.error(INVALID_MANIFEST_MESSAGE, {
+    id: REFERENCE_CATALOG_ERROR_TOAST_ID,
+    duration: Infinity,
+    action: { label: 'Retry', onClick: onRetry },
+  });
+};
 
 type StudyFormat = { studyCode: string; fileFormat: string };
 export type ReferenceRow = {
@@ -200,10 +214,11 @@ export const loadReferenceCatalog = () => {
       const manifest = parseYamlDocument(manifestContents, 'catalog manifest');
       if (
         typeof manifest.catalog_release !== 'string' ||
+        !manifest.catalog_release.trim() ||
         typeof manifest.catalog_url !== 'string' ||
         !manifest.catalog_url.trim()
       ) {
-        throw new Error('The catalog manifest is missing its release or URL.');
+        throw new Error(INVALID_MANIFEST_MESSAGE);
       }
 
       const { data: catalogContents } = await axios.get(manifest.catalog_url);

@@ -324,7 +324,7 @@ function deferred() {
 }
 
 describe('file selection and metadata', () => {
-  test('looks up and logs references for the selected BAM studies, not index files', async () => {
+  test('looks up references for the selected BAM studies, not index files', async () => {
     const references = [
       bamReference,
       {
@@ -343,7 +343,6 @@ describe('file selection and metadata', () => {
           data: { jbrowseReferences: references },
         })
     );
-    const log = jest.spyOn(console, 'log').mockImplementation(() => {});
     server.use(
       metadataHandler(
         files
@@ -363,62 +362,22 @@ describe('file selection and metadata', () => {
       )
     );
 
-    try {
-      renderController(['first.bam', 'second.bam', 'third.bam']);
+    renderController(['first.bam', 'second.bam', 'third.bam']);
 
-      await waitForUpdate(() =>
-        expect(log).toHaveBeenCalledWith('JBrowse references:', references)
-      );
-      await waitForUpdate(() => {
-        expect(log).toHaveBeenCalledWith('JBrowse catalog manifest:', {
-          catalog_release: 'v1.0.0',
-          catalog_url: referenceCatalogUrl,
-        });
-        const catalog: unknown = log.mock.calls.find(
-          ([label]) => label === 'JBrowse reference catalog:'
-        )?.[1];
-        expect(catalog).toMatchObject({
-          catalog_release: 'v1.0.0',
-          references: [
-            {
-              id: 'ROS_Cfam_1.0',
-              jbrowse: {
-                sequence: {
-                  adapter: {
-                    twoBitLocation: { uri: 'https://example.test/ros.2bit' },
-                    chromSizesLocation: {
-                      uri: 'https://example.test/ros.sizes',
-                    },
-                  },
-                },
-                refNameAliases: {
-                  adapter: {
-                    location: { uri: 'https://example.test/ros.aliases' },
-                  },
-                },
-              },
-            },
-            { id: 'CanFam3.1' },
-          ],
-        });
-      });
-      expect(lookup).toHaveBeenCalledTimes(1);
-      expect(manifestRequest).toHaveBeenCalledTimes(1);
-      expect(catalogRequest).toHaveBeenCalledTimes(1);
-      expect(lookup.mock.calls[0][0].variables).toEqual({
-        study_code: ['GLIOMA01', 'ORGANOIDS01'],
-        file_format: ['BAM'],
-      });
-      await waitForUpdate(() =>
-        expect(
-          screen.getByText(
-            'Selected files use different reference distributions. Please open files with one reference distribution at a time.'
-          )
-        ).toBeTruthy()
-      );
-    } finally {
-      log.mockRestore();
-    }
+    await waitForUpdate(() =>
+      expect(
+        screen.getByText(
+          'Selected files use different reference distributions. Please open files with one reference distribution at a time.'
+        )
+      ).toBeTruthy()
+    );
+    expect(lookup).toHaveBeenCalledTimes(1);
+    expect(manifestRequest).toHaveBeenCalledTimes(1);
+    expect(catalogRequest).toHaveBeenCalledTimes(1);
+    expect(lookup.mock.calls[0][0].variables).toEqual({
+      study_code: ['GLIOMA01', 'ORGANOIDS01'],
+      file_format: ['BAM'],
+    });
   });
 
   test('shows the not-found page when no files are selected', () => {
@@ -580,21 +539,48 @@ describe('reference metadata and catalog errors', () => {
     }
   );
 
-  test('does not open a file without enough study metadata to resolve its reference', async () => {
-    server.use(
-      metadataHandler(files.map(file => ({ ...file, study_code: undefined })))
-    );
-    renderController(['first.bam']);
+  test.each([
+    {
+      fileName: 'first.bam',
+      studyCode: undefined,
+      verifiedFile: 'sample.vcf.gz',
+    },
+    { fileName: 'sample.vcf.gz', studyCode: '  ', verifiedFile: 'first.bam' },
+  ])(
+    'rejects the whole selection when $fileName has no study code',
+    async ({ fileName, studyCode, verifiedFile }) => {
+      const lookup = jest.fn(() =>
+        HttpResponse.json<{ data: ReferenceResponse }>({
+          data: { jbrowseReferences: [bamReference] },
+        })
+      );
+      const fetchFileUrl = jest.fn(() => fileUrlResponse('unexpected'));
+      server.use(
+        metadataHandler(
+          files.map(file =>
+            file.file_name === fileName
+              ? { ...file, study_code: studyCode }
+              : file
+          )
+        ),
+        metadata.query<ReferenceResponse, ReferenceVariables>(
+          'getJBrowseReferences',
+          lookup
+        ),
+        http.get(`${fileServiceEndpoint}:id`, fetchFileUrl)
+      );
+      renderController([verifiedFile, fileName]);
 
-    await waitForUpdate(() =>
-      expect(
-        screen.getByText(
-          'Unable to resolve a catalog reference for the selected files.'
+      await waitForUpdate(() =>
+        expect(screen.getByRole('alert').textContent).toBe(
+          `Missing study metadata for the following selected files: ${fileName}.`
         )
-      ).toBeTruthy()
-    );
-    expect(screen.queryByLabelText(viewerLabel)).toBeNull();
-  });
+      );
+      expect(screen.queryByLabelText(viewerLabel)).toBeNull();
+      expect(lookup).not.toHaveBeenCalled();
+      expect(fetchFileUrl).not.toHaveBeenCalled();
+    }
+  );
 
   test.each([
     ['second.bam', undefined],
@@ -626,7 +612,7 @@ describe('reference metadata and catalog errors', () => {
 
       await waitForUpdate(() =>
         expect(screen.getByRole('alert').textContent).toBe(
-          'Unable to resolve a catalog reference for the selected files.'
+          `Missing study metadata for the following selected files: ${filename}.`
         )
       );
       expect(screen.queryByLabelText(viewerLabel)).toBeNull();
@@ -634,38 +620,56 @@ describe('reference metadata and catalog errors', () => {
     }
   );
 
-  test('recovers when the user retries a failed catalog load', async () => {
-    const loadCatalog = jest
-      .spyOn(referenceCatalog, 'loadReferenceCatalog')
-      .mockRejectedValueOnce(new Error('Catalog unavailable'));
+  test.each([
+    {
+      error: 'Catalog unavailable',
+      toastMessage: 'Unable to load the JBrowse reference catalog.',
+    },
+    {
+      error: 'The catalog manifest is missing its release or URL.',
+      toastMessage: 'The catalog manifest is missing its release or URL.',
+    },
+  ])(
+    'shows the catalog failure and recovers on retry: $error',
+    async ({ error, toastMessage }) => {
+      const loadCatalog = jest
+        .spyOn(referenceCatalog, 'loadReferenceCatalog')
+        .mockRejectedValueOnce(new Error(error));
 
-    try {
-      renderController(['first.bam']);
+      try {
+        renderController(['first.bam']);
 
-      await waitForUpdate(() => {
-        expect(screen.getByRole('alert').textContent).toBe(
-          'Unable to load the JBrowse reference catalog.'
-        );
-        expect(retryButton()).toBeTruthy();
-      });
+        await waitForUpdate(() => {
+          expect(screen.getByRole('alert').textContent).toBe(
+            'Unable to load the JBrowse reference catalog.'
+          );
+          expect(
+            screen.getByText(toastMessage, { selector: '[data-title]' })
+          ).toBeTruthy();
+          expect(retryButton()).toBeTruthy();
+        });
 
-      expect(screen.queryByLabelText(viewerLabel)).toBeNull();
-      fireEvent.click(retryButton());
+        expect(screen.queryByLabelText(viewerLabel)).toBeNull();
+        fireEvent.click(retryButton());
 
-      await waitForTrack('first.bam');
-      expect(loadCatalog).toHaveBeenCalledTimes(2);
-    } finally {
-      loadCatalog.mockRestore();
+        await waitForTrack('first.bam');
+        expect(loadCatalog).toHaveBeenCalledTimes(2);
+      } finally {
+        loadCatalog.mockRestore();
+      }
     }
-  });
+  );
 
-  test('does not show a retry notification for a catalog that fails after the viewer closes', async () => {
+  test.each([
+    'Catalog unavailable',
+    'The catalog manifest is missing its release or URL.',
+  ])('does not notify after the viewer closes: %s', async message => {
     const releaseCatalog = deferred();
     const loadCatalog = jest
       .spyOn(referenceCatalog, 'loadReferenceCatalog')
       .mockImplementationOnce(async () => {
         await releaseCatalog.promise;
-        throw new Error('Catalog unavailable');
+        throw new Error(message);
       });
 
     try {
@@ -679,6 +683,9 @@ describe('reference metadata and catalog errors', () => {
       });
 
       expect(screen.queryByText('Retry', { selector: 'button' })).toBeNull();
+      expect(
+        screen.queryByText(message, { selector: '[data-title]' })
+      ).toBeNull();
     } finally {
       releaseCatalog.resolve();
       loadCatalog.mockRestore();

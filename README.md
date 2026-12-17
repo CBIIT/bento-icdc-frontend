@@ -172,6 +172,8 @@ Commits are allowed only if code passes all hook checks, helping prevent issues 
 Environment variables are injected into the app based on .env files.
 
 JBrowse loads its reference catalog through `REACT_APP_REFERENCE_CATALOG_MANIFEST_URL`.
+If the manifest is missing its release or catalog URL, JBrowse shows a specific
+error notification with a Retry action.
 When GraphQL reports a reference as `unmatched`, the viewer uses the unique
 `unresolved_references` entry whose `affected_studies` contains that study,
 including entries pending verification. The entry's `base_reference` must be
@@ -187,6 +189,8 @@ empty lists, publish a catalog release with the new track IDs.
 If a GraphQL request for file or reference metadata fails, the JBrowse page
 shows an error with a Retry action instead of opening the viewer with partial
 metadata.
+Every selected BAM or VCF must have a study code before JBrowse resolves an
+assembly; index files do not require a study code.
 
 ### File Precedence:
 `.env.development.local, .env.development, .env.local, and .env` are used in this order, with `.env` having the lowest priority.

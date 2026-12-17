@@ -17,8 +17,11 @@ import { Typography } from '../../components/Wrappers/Wrappers';
 import ErrorPage from '../error/Error';
 import { useJbrowseFileUrls } from './useJbrowseFileUrls';
 import {
+  INVALID_MANIFEST_MESSAGE,
+  REFERENCE_CATALOG_ERROR_TOAST_ID,
   loadReferenceCatalog,
   resolveSelectedReferences,
+  showInvalidManifestToast,
   type ReferenceRow,
   type ResolvedReference,
 } from './referenceCatalog';
@@ -109,15 +112,15 @@ const JbrowseController = ({
     [fileRows]
   );
 
-  const { studyCodes, fileFormats, selectedStudyFormats, missingStudyCode } =
+  const { studyCodes, fileFormats, selectedStudyFormats, unverifiedFiles } =
     useMemo(() => {
       const studyCodeSet = new Set<string>();
       const fileFormatSet = new Set<string>();
-      let missingStudyCode = false;
       const selectedStudyFormatsByKey = new Map<
         string,
         Parameters<typeof resolveSelectedReferences>[0][number]
       >();
+      const unverifiedFiles = new Set<string>();
       if (!loading && !error) {
         const filesByName = new Map(files.map(file => [file.file_name, file]));
         for (const fileName of allFiles || []) {
@@ -131,12 +134,11 @@ const JbrowseController = ({
           } else {
             continue;
           }
-          const file = filesByName.get(fileName);
-          if (!file?.study_code?.trim()) {
-            missingStudyCode = true;
+          const studyCode = filesByName.get(fileName)?.study_code?.trim();
+          if (!studyCode) {
+            unverifiedFiles.add(fileName);
             continue;
           }
-          const studyCode = file.study_code.trim();
           studyCodeSet.add(studyCode);
           fileFormatSet.add(fileFormat);
           selectedStudyFormatsByKey.set(`${studyCode}:${fileFormat}`, {
@@ -150,7 +152,7 @@ const JbrowseController = ({
         studyCodes: [...studyCodeSet],
         fileFormats: [...fileFormatSet],
         selectedStudyFormats: [...selectedStudyFormatsByKey.values()],
-        missingStudyCode,
+        unverifiedFiles: [...unverifiedFiles],
       };
     }, [allFiles, files, error, loading]);
   const {
@@ -163,7 +165,7 @@ const JbrowseController = ({
     { study_code: string[]; file_format: string[] }
   >(GET_JBROWSE_REFERENCES, {
     variables: { study_code: studyCodes, file_format: fileFormats },
-    skip: studyCodes.length === 0 || missingStudyCode,
+    skip: studyCodes.length === 0 || unverifiedFiles.length > 0,
   });
   const [catalogRetry, setCatalogRetry] = useState(0);
   const [referenceCatalog, setReferenceCatalog] = useState<Catalog | null>(
@@ -173,11 +175,6 @@ const JbrowseController = ({
   const [catalogLoading, setCatalogLoading] = useState(false);
 
   useEffect(() => {
-    // eslint-disable-next-line no-console -- Keep the metadata visible during reference resolution.
-    if (referenceData) {
-      // eslint-disable-next-line no-console -- Keep the metadata visible during reference resolution.
-      console.log('JBrowse references:', referenceData.jbrowseReferences);
-    }
     if (referenceError) {
       console.error('Unable to load JBrowse references.', referenceError);
       toast.error('Unable to load JBrowse reference metadata.', {
@@ -195,10 +192,14 @@ const JbrowseController = ({
     return () => {
       toast.dismiss('jbrowse-reference-metadata-error');
     };
-  }, [referenceData, referenceError, refetchReferences]);
+  }, [referenceError, refetchReferences]);
 
   useEffect(() => {
-    if (referenceError || !referenceData?.jbrowseReferences?.length) {
+    if (
+      unverifiedFiles.length ||
+      referenceError ||
+      !referenceData?.jbrowseReferences?.length
+    ) {
       return undefined;
     }
 
@@ -207,30 +208,34 @@ const JbrowseController = ({
     setCatalogLoading(true);
     setCatalogLoadError(null);
     loadReferenceCatalog()
-      .then(({ manifest, catalog }) => {
+      .then(({ catalog }) => {
         if (!active) return;
-        // eslint-disable-next-line no-console -- Keep the catalog visible during reference resolution.
-        console.log('JBrowse catalog manifest:', manifest);
-        // eslint-disable-next-line no-console -- Keep the catalog visible during reference resolution.
-        console.log('JBrowse reference catalog:', catalog);
         setReferenceCatalog(catalog);
       })
-      .catch(catalogError => {
+      .catch((catalogError: unknown) => {
         if (!active) return;
         console.error(message, catalogError);
         setCatalogLoadError(catalogError);
-        toast.error(message, {
-          id: message,
-          duration: Infinity,
-          action: {
-            label: 'Retry',
-            onClick: () => {
-              toast.dismiss(message);
-              setCatalogLoadError(null);
-              setCatalogRetry(retry => retry + 1);
+        const retry = () => {
+          toast.dismiss(REFERENCE_CATALOG_ERROR_TOAST_ID);
+          setCatalogLoadError(null);
+          setCatalogRetry(previous => previous + 1);
+        };
+        if (
+          catalogError instanceof Error &&
+          catalogError.message === INVALID_MANIFEST_MESSAGE
+        ) {
+          showInvalidManifestToast(retry);
+        } else {
+          toast.error(message, {
+            id: REFERENCE_CATALOG_ERROR_TOAST_ID,
+            duration: Infinity,
+            action: {
+              label: 'Retry',
+              onClick: retry,
             },
-          },
-        });
+          });
+        }
       })
       .finally(() => {
         if (active) setCatalogLoading(false);
@@ -238,12 +243,13 @@ const JbrowseController = ({
 
     return () => {
       active = false;
-      toast.dismiss(message);
+      toast.dismiss(REFERENCE_CATALOG_ERROR_TOAST_ID);
     };
-  }, [referenceData, referenceError, catalogRetry]);
+  }, [referenceData, referenceError, catalogRetry, unverifiedFiles.length]);
 
   const referenceResolution = useMemo<ReferenceResolution | null>(() => {
-    if (selectedStudyFormats.length === 0) return null;
+    if (unverifiedFiles.length || selectedStudyFormats.length === 0)
+      return null;
     if (referenceError) {
       return { error: 'Unable to load JBrowse reference metadata.' };
     }
@@ -273,17 +279,8 @@ const JbrowseController = ({
     referenceData,
     catalogLoadError,
     referenceCatalog,
+    unverifiedFiles.length,
   ]);
-
-  useEffect(() => {
-    if (referenceResolution?.resolvedReferences) {
-      // eslint-disable-next-line no-console -- Keep the result visible during reference resolution.
-      console.log(
-        'Resolved JBrowse references:',
-        referenceResolution.resolvedReferences
-      );
-    }
-  }, [referenceResolution]);
 
   const formatFiles = (files: FileUrls, selectedFiles: string[]) => {
     const formatedFiles: FileUrls[] = [];
@@ -309,16 +306,15 @@ const JbrowseController = ({
 
   const fileUrls = useJbrowseFileUrls(
     files,
-    generateFiles.length > 0 && !loading && !error && !referenceError
+    generateFiles.length > 0 &&
+      !loading &&
+      !error &&
+      !referenceError &&
+      unverifiedFiles.length === 0
   );
   const jbrowseFiles = useMemo(
     () => (fileUrls.data ? formatFiles(fileUrls.data, allFiles || []) : []),
     [fileUrls.data, allFiles]
-  );
-  const requiresReferenceResolution = (allFiles || []).some(
-    fileName =>
-      fileName.endsWith(`.${FILE_TYPE_BAM}`) ||
-      fileName.endsWith(`.${FILE_TYPE_VCF}.${FILE_TYPE_VCF_EXTENSION}`)
   );
   const resolvedReference = referenceResolution?.resolvedReferences?.[0];
   const { error: urlError, refetch: refetchUrls } = fileUrls;
@@ -359,10 +355,10 @@ const JbrowseController = ({
     );
   }
   if (files.length === 0) return <ErrorPage />;
-  if (missingStudyCode) {
+  if (unverifiedFiles.length > 0) {
     return (
       <Typography variant="h5" color="error" size="sm" role="alert">
-        Unable to resolve a catalog reference for the selected files.
+        {`Missing study metadata for the following selected files: ${unverifiedFiles.join(', ')}.`}
       </Typography>
     );
   }
@@ -382,7 +378,7 @@ const JbrowseController = ({
   ) {
     return <SkeletonLoader />;
   }
-  if (requiresReferenceResolution && !resolvedReference) {
+  if (selectedStudyFormats.length > 0 && !resolvedReference) {
     return (
       <Typography variant="h5" color="error" size="sm">
         Unable to resolve a catalog reference for the selected files.
