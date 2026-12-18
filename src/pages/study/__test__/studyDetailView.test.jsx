@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ClientError } from 'graphql-request';
@@ -32,6 +32,7 @@ jest.mock('../studyDiagnostics', () => ({
 
 jest.mock('../../../components/Stats/StatsView', () => () => null);
 jest.mock('../../../components/Breadcrumb/BreadcrumbView', () => () => null);
+jest.mock('../../../components/PaginatedTable/TableView', () => () => null);
 jest.mock('../../../components/Tab/Tab', () => {
   const MockTab = ({ tabItems, currentTab, handleTabChange }) => (
     <nav>
@@ -108,6 +109,71 @@ const studyData = {
 };
 
 const mockHumanRelevanceQuery = useQuery;
+
+describe('Human Relevance layout', () => {
+  const originalLocation = window.location;
+
+  afterEach(() => {
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: originalLocation,
+    });
+  });
+
+  it.each([
+    ['localhost', 'Osteosarcoma', true],
+    ['caninecommons-dev.cancer.gov', ' osteosarcoma ', true],
+    ['caninecommons.cancer.gov', 'Osteosarcoma', true],
+    ['caninecommons-qa.cancer.gov', 'Osteosarcoma', true],
+    ['localhost', 'Bone Cancer', false],
+    ['localhost', 'Lymphoma', false],
+  ])(
+    'uses the osteosarcoma layout on %s for %s only when eligible',
+    (hostname, cancer, available) => {
+      Object.defineProperty(window, 'location', {
+        configurable: true,
+        value: { ...originalLocation, hostname },
+      });
+      mockHumanRelevanceQuery.mockReturnValue({
+        data: {
+          relevant_human_cancer: [cancer],
+          human_relevance_statement: 'Study-specific human relevance.',
+        },
+        error: undefined,
+      });
+      render(
+        <MemoryRouter>
+          <StudyDetailView data={studyData} initTab="" />
+        </MemoryRouter>
+      );
+      const tab = screen.getByRole('button', {
+        name: 'HUMAN RELEVANCE',
+        exact: true,
+      });
+      fireEvent.click(tab);
+      if (available) {
+        expect(
+          screen.getByRole('region', { name: 'Human relevance overview' })
+        ).toBeTruthy();
+        expect(
+          within(
+            screen.getByRole('region', { name: 'Human relevance overview' })
+          ).getByText('Study-specific human relevance.')
+        ).toBeTruthy();
+      } else {
+        expect(
+          screen.queryByRole('region', { name: 'Human relevance overview' })
+        ).toBeNull();
+      }
+      expect(
+        screen.getAllByRole('button', { name: 'HUMAN RELEVANCE', exact: true })
+      ).toHaveLength(1);
+      expect(
+        screen.queryByRole('button', { name: 'HUMAN RELEVANCE V2' })
+      ).toBeNull();
+    }
+  );
+});
 
 describe('Study Details clinical data availability', () => {
   beforeEach(() => {

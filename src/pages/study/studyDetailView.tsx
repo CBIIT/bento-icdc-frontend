@@ -24,6 +24,9 @@ import StudyFiles from './views/StudyFiles';
 import SupportingData from './views/supporting-data/SupportingDataView';
 import ClinicalData from './views/clinical-data/ClinicalDataController';
 import { HumanRelevancePanel } from './views/human-relevance';
+import HumanRelevanceV2 from './views/human-relevance-v2/HumanRelevanceV2';
+import { isOsteosarcomaStudy } from './views/human-relevance-v2/availability';
+import { getComparativeData } from './views/human-relevance-v2/comparativeData';
 
 import { studyDisposition } from './utils';
 import compact from './utils/compact';
@@ -627,6 +630,12 @@ const StudyDetailView: React.FC<StudyDetailViewProps> = ({ data, initTab }) => {
     CRDCLinks: formattedLinks.CRDCLinks,
   };
   const hasSupportingData = findStudy.length > 0;
+  const comparativeData = getComparativeData(formattedLinks.CRDCLinks);
+  const showComparativeHumanRelevance = isOsteosarcomaStudy([
+    ...diagnoses,
+    ...(comparativeData ? [comparativeData.cancerType] : []),
+    ...parseRelevantHumanCancer(humanRelevanceCardData?.relevant_human_cancer),
+  ]);
 
   const processedTabs = useMemo(() => {
     let items = hasSupportingData
@@ -635,12 +644,16 @@ const StudyDetailView: React.FC<StudyDetailViewProps> = ({ data, initTab }) => {
     if (!hasClinicalData) {
       items = items.filter(i => i.label !== TAB_LABELS.CLINICAL_DATA);
     }
-    // Show Human Relevance tab only if we have data from the query
-    if (!humanRelevanceCardData) {
+    if (!humanRelevanceCardData && !showComparativeHumanRelevance) {
       items = items.filter(i => i.label !== TAB_LABELS.HUMAN_RELEVANCE);
     }
     return items;
-  }, [hasSupportingData, hasClinicalData, humanRelevanceCardData]);
+  }, [
+    hasSupportingData,
+    hasClinicalData,
+    humanRelevanceCardData,
+    showComparativeHumanRelevance,
+  ]);
 
   const selectedTabIndex = processedTabs.findIndex(
     processedTab => processedTab.value === selectedTab
@@ -962,12 +975,18 @@ const StudyDetailView: React.FC<StudyDetailViewProps> = ({ data, initTab }) => {
                   value={currentTab}
                   index={index}
                 >
-                  {humanRelevanceCardData && (
-                    <StudySectionErrorBoundary
-                      key={`${studyCode}:Human Relevance`}
-                      studyCode={studyCode ?? undefined}
-                      section="Human Relevance"
-                    >
+                  <StudySectionErrorBoundary
+                    key={`${studyCode}:Human Relevance`}
+                    studyCode={studyCode ?? undefined}
+                    section="Human Relevance"
+                  >
+                    {showComparativeHumanRelevance ? (
+                      <HumanRelevanceV2
+                        data={humanRelevanceCardData}
+                        comparativeData={comparativeData}
+                        artwork={HUMAN_REL_IMAGES.bone}
+                      />
+                    ) : (
                       <HumanRelevancePanel
                         idPrefix={human_relevance_record_id ?? undefined}
                         title={humanRelevanceTabTitle}
@@ -995,8 +1014,8 @@ const StudyDetailView: React.FC<StudyDetailViewProps> = ({ data, initTab }) => {
                         cancerTypeToImageKey={getImageKeyForCancerType}
                         cancerTypeImages={cancerTypeImages}
                       />
-                    </StudySectionErrorBoundary>
-                  )}
+                    )}
+                  </StudySectionErrorBoundary>
                 </TabPanel>
               );
 

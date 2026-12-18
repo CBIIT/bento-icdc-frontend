@@ -232,7 +232,9 @@ export const CustomizeCellView = ({
     if (column.headerType === headerTypes.CUSTOM_ELEM) {
       return {
         ...column,
-        customColHeaderRender: props => <CustomHeaderCellView {...props} />,
+        customColHeaderRender:
+          column.customColHeaderRender ||
+          (props => <CustomHeaderCellView {...props} />),
       };
     }
     if (column.headerType === headerTypes.DELETE) {
